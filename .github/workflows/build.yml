@@ -1,0 +1,55 @@
+name: Build Spectral Beat Slicer
+
+on:
+  push:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            name: Windows
+          - os: macos-latest
+            name: macOS
+
+    runs-on: ${{ matrix.os }}
+    name: Build (${{ matrix.name }})
+
+    steps:
+      - name: Check out the code
+        uses: actions/checkout@v4
+
+      - name: Configure (downloads JUCE automatically)
+        run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+
+      - name: Build the VST3
+        run: cmake --build build --config Release --parallel 4
+
+      # --- Windows: upload the .vst3 folder as-is ---
+      - name: Upload Windows VST3
+        if: matrix.name == 'Windows'
+        uses: actions/upload-artifact@v4
+        with:
+          name: Spectral-Beat-Slicer-Windows-VST3
+          path: build/SpectralBeatSlicer_artefacts/Release/VST3/
+          if-no-files-found: error
+
+      # --- macOS: ad-hoc sign (needed on Apple Silicon), then zip with ditto to keep the bundle intact ---
+      - name: Sign and zip macOS VST3
+        if: matrix.name == 'macOS'
+        run: |
+          cd build/SpectralBeatSlicer_artefacts/Release/VST3
+          codesign --force --deep --sign - "Spectral Beat Slicer.vst3"
+          ditto -c -k --keepParent "Spectral Beat Slicer.vst3" "../../../../Spectral-Beat-Slicer-macOS.vst3.zip"
+
+      - name: Upload macOS VST3
+        if: matrix.name == 'macOS'
+        uses: actions/upload-artifact@v4
+        with:
+          name: Spectral-Beat-Slicer-macOS-VST3
+          path: build/Spectral-Beat-Slicer-macOS.vst3.zip
+          if-no-files-found: error
